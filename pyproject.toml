@@ -9,7 +9,7 @@ name = "fast-pulse"
 version = "0.0.1"
 description = "Lightweight, modular observability middleware for ASGI Python apps (FastAPI, Starlette, Quart). Captures requests, timings, and DB query counts with a pluggable sink for where that data goes. Built with production use in mind — query parameter redaction, API-key-gated endpoints — while keeping overhead low."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "MIT"
 authors = [
   { name = "Motolani Ojo-Bello", email = "tolaniojo@gmail.com" }

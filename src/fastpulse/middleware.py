@@ -1,3 +1,15 @@
+import time
+from uuid import uuid4
+from fastpulse.context import pulse_request_context, RequestState
+from fastpulse.record import Record
+
+
+
+
+
+# For flushing records to the sink. Temporarily just a print
+def emitter(connection_record):
+    print(connection_record)
 
 class FastPulseMiddleware:
     """
@@ -9,6 +21,33 @@ class FastPulseMiddleware:
     def __init__(self, app):
         self.app = app
 
-
     async def __call__(self, scope, receive, send):
-        await self.app(scope, receive, send)
+        # Early exit for non http requests
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        # Clock start for request
+        started_perf = time.perf_counter() * 1000
+        # Building context var
+        state = RequestState(request_id=uuid4().hex, started_at_ms=time.time() * 1000, )
+        state_token = pulse_request_context.set(state)
+
+        # Send observer
+        async def send_observer(message):
+            if message["type"] == "http.response.start":
+                state.status = message["status"]
+            elif message["type"] == "http.response.body":
+                state.response_bytes += len(message.get("body", b""))
+                state.completed = message.get("more_body", False) == False
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_observer)
+        finally:
+            pulse_request_context.reset(state_token)
+        ended_perf = time.perf_counter()*1000
+        connection_record = Record(request_id = state.request_id, started_at_ms = state.started_at_ms,
+                                   duration_ms= ended_perf - started_perf, method = scope["method"], path = scope["path"],
+                                   response_bytes=state.response_bytes,completed = state.completed,status=state.status)
+        emitter(connection_record)

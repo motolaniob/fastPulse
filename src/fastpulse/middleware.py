@@ -57,12 +57,16 @@ class FastPulseMiddleware:
         finally:
             try:
                 ended_perf = time.perf_counter() * 1000
+                route = scope.get("route")
+                route_template = getattr(route, "path", None)
+                if not isinstance(route_template, str) or not route_template:
+                    route_template = None
                 connection_record = Record(request_id=state.request_id, started_at_ms=state.started_at_ms,
                                            duration_ms=ended_perf - started_perf, method=scope["method"],
                                            path=scope["path"],
                                            response_bytes=state.response_bytes, completed=state.completed,
                                            status=state.status, exception_type=state.exception_type,
-                                           exception_traceback=state.exception_traceback)
+                                           exception_traceback=state.exception_traceback,route_template=route_template,)
                 emitter(connection_record)
             except Exception:
                 logger.exception("Pulse failed to record request")

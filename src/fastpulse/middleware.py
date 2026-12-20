@@ -24,40 +24,46 @@ class FastPulseMiddleware:
     def __init__(self, app):
         self.app = app
 
+
     async def __call__(self, scope, receive, send):
-        # Early exit for non http requests
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
+        # Divergence on scope type
         if scope["type"] == "http":
-            # Clock start for request
-            started_perf = time.perf_counter() * 1000
-            # Building context var
-            state = RequestState(request_id=uuid4().hex, started_at_ms=time.time() * 1000, )
-            state_token = pulse_request_context.set(state)
+            await self._http_handler(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
 
-            # Send observer
-            async def send_observer(message):
-                if message["type"] == "http.response.start":
-                    state.status = message["status"]
-                elif message["type"] == "http.response.body":
-                    state.response_bytes += len(message.get("body", b""))
-                    state.completed = message.get("more_body", False) == False
-                await send(message)
+    async def _http_handler(self, scope, receive, send):
+        # Clock start for request
+        started_perf = time.perf_counter() * 1000
+        # Building context var
+        state = RequestState(request_id=uuid4().hex, started_at_ms=time.time() * 1000, )
+        state_token = pulse_request_context.set(state)
 
+        # Send observer
+        async def send_observer(message):
+            if message["type"] == "http.response.start":
+                state.status = message["status"]
+            elif message["type"] == "http.response.body":
+                state.response_bytes += len(message.get("body", b""))
+                state.completed = message.get("more_body", False) == False
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_observer)
+        except Exception as e:
+            state.exception_type = type(e).__name__
+            state.exception_traceback = "".join(traceback.format_exception(type(e), e, e.__traceback__))
+            raise
+        finally:
             try:
-                await self.app(scope, receive, send_observer)
-            except Exception as e:
-                state.exception_type = type(e).__name__
-                state.exception_traceback = "".join(traceback.format_exception(type(e), e, e.__traceback__))
-                raise
-            finally:
-                try:
-                    ended_perf = time.perf_counter() * 1000
-                    connection_record = Record(request_id = state.request_id, started_at_ms = state.started_at_ms,
-                                               duration_ms= ended_perf - started_perf, method = scope["method"], path = scope["path"],
-                                               response_bytes=state.response_bytes,completed = state.completed,status=state.status,exception_type = state.exception_type,exception_traceback = state.exception_traceback)
-                    emitter(connection_record)
-                except Exception as in_e:
-                    logger.exception("Pulse failed to record request")
-                pulse_request_context.reset(state_token)
+                ended_perf = time.perf_counter() * 1000
+                connection_record = Record(request_id=state.request_id, started_at_ms=state.started_at_ms,
+                                           duration_ms=ended_perf - started_perf, method=scope["method"],
+                                           path=scope["path"],
+                                           response_bytes=state.response_bytes, completed=state.completed,
+                                           status=state.status, exception_type=state.exception_type,
+                                           exception_traceback=state.exception_traceback)
+                emitter(connection_record)
+            except Exception:
+                logger.exception("Pulse failed to record request")
+            pulse_request_context.reset(state_token)

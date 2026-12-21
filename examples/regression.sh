@@ -1,12 +1,30 @@
 #!/usr/bin/env bash
-# Hits the raw and wrapped servers identically and diffs the client output.
-# usage: ./regression.sh RAW_PORT WRAPPED_PORT [RAW_LOG WRAPPED_LOG]
-# Restart both servers fresh first so /count starts at zero.
-RAW_PORT=${1:?raw port}; WRAP_PORT=${2:?wrapped port}
-RAW_LOG=$3; WRAP_LOG=$4
+# Starts raw and wrapped servers, hits both identically, diffs, stops them.
+# Run with your venv active. usage: ./examples/regression.sh
+# Optional env: RAW_PORT, WRAP_PORT, PYTHON
+cd "$(dirname "$0")" || exit 1
+RAW_PORT=${RAW_PORT:-8000}; WRAP_PORT=${WRAP_PORT:-8001}; PYTHON=${PYTHON:-python}
 WORK=$(mktemp -d)
 mkdir -p "$WORK/raw" "$WORK/wrapped"
 seq 1 100000 > "$WORK/big.txt"
+
+port_open() { (exec 3<>/dev/tcp/127.0.0.1/$1) 2>/dev/null; }
+for p in $RAW_PORT $WRAP_PORT; do
+  port_open $p && { echo "port $p already in use, stop the old server first"; exit 1; }
+done
+
+stop() { kill $RAW_PID $WRAP_PID 2>/dev/null; wait $RAW_PID $WRAP_PID 2>/dev/null; }
+trap stop EXIT
+
+$PYTHON -u -m uvicorn raw_app:application --port $RAW_PORT > "$WORK/raw_server.log" 2>&1 &
+RAW_PID=$!
+$PYTHON -u -m uvicorn wrapped_app:app --port $WRAP_PORT > "$WORK/wrapped_server.log" 2>&1 &
+WRAP_PID=$!
+
+for p in $RAW_PORT $WRAP_PORT; do
+  for i in $(seq 1 50); do port_open $p && break; sleep 0.2; done
+  port_open $p || { echo "server on $p failed to start, see $WORK/*_server.log"; exit 1; }
+done
 
 hit() {
   local PORT=$1 OUT=$2
@@ -30,6 +48,8 @@ hit $RAW_PORT "$WORK/raw"
 echo "hitting wrapped on :$WRAP_PORT"
 hit $WRAP_PORT "$WORK/wrapped"
 
+stop   # servers stopped now so shutdown output lands in the logs
+
 strip() { grep -viE '^(date|x-pulse-request-id):' "$1"; }
 fail=0
 
@@ -37,7 +57,7 @@ echo; echo "--- client output: raw vs wrapped ---"
 for f in "$WORK"/raw/*.txt; do
   n=$(basename "$f")
   if ! grep -q "HTTP/1.1" "$f" || ! grep -q "HTTP/1.1" "$WORK/wrapped/$n"; then
-    echo "FAIL $n (no HTTP response, is a server down?)"; fail=1; continue
+    echo "FAIL $n (no HTTP response)"; fail=1; continue
   fi
   if diff <(strip "$f") <(strip "$WORK/wrapped/$n") > "$WORK/$n.diff"; then
     echo "PASS $n"
@@ -47,22 +67,23 @@ for f in "$WORK"/raw/*.txt; do
 done
 
 echo; echo "--- request id header on wrapped (not expected on /boom) ---"
+hdr_fail=0
 for f in "$WORK"/wrapped/*.txt; do
   n=$(basename "$f")
   [ "$n" = "06_boom.txt" ] && continue
-  grep -qi '^x-pulse-request-id:' "$f" || { echo "FAIL $n missing x-pulse-request-id"; fail=1; }
+  grep -qi '^x-pulse-request-id:' "$f" || { echo "FAIL $n missing header"; hdr_fail=1; }
 done
-[ $fail -eq 0 ] && echo "PASS header present"
+[ $hdr_fail -eq 0 ] && echo "PASS header present" || fail=1
 
-if [ -n "$RAW_LOG" ] && [ -n "$WRAP_LOG" ]; then
-  echo; echo "--- server logs (informational) ---"
-  norm() { grep -v '^Record(' "$1" | sed -E "s/\('127\.0\.0\.1', [0-9]+\)/(ADDR)/g; s/127\.0\.0\.1:[0-9]+/ADDR/g; s/\[[0-9]+\]/[PID]/g; s/0x[0-9a-f]+/0xX/g"; }
-  diff <(norm "$RAW_LOG") <(norm "$WRAP_LOG") > "$WORK/server.diff"
-  echo "diff written to $WORK/server.diff"
-  echo "expected: only the extra middleware.py frames in the /boom and /late-boom tracebacks"
-  grep -c "Pulse failed" "$WRAP_LOG" | sed 's/^/"Pulse failed" lines in wrapped log: /'
-fi
+echo; echo "--- server logs ---"
+norm() { grep -v '^Record(' "$1" | sed -E "s/\('127\.0\.0\.1', [0-9]+\)/(ADDR)/g; s/127\.0\.0\.1:[0-9]+/ADDR/g; s/\[[0-9]+\]/[PID]/g; s/0x[0-9a-f]+/0xX/g"; }
+diff <(norm "$WORK/raw_server.log") <(norm "$WORK/wrapped_server.log") > "$WORK/server.diff"
+echo "diff in $WORK/server.diff (expect only extra middleware.py frames in /boom and /late-boom tracebacks)"
+echo "Pulse failed lines: $(grep -c 'Pulse failed' "$WORK/wrapped_server.log")"
 
-echo; echo "output kept in $WORK"
+echo; echo "--- Records to check by eye ---"
+grep '^Record(' "$WORK/wrapped_server.log"
+
+echo; echo "all output kept in $WORK"
 [ $fail -eq 0 ] && echo "ALL PASS" || echo "FAILURES"
 exit $fail

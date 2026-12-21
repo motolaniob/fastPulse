@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# pulse regression output
+raw/
+wrapped/
+big.txt
+EOF

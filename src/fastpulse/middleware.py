@@ -1,5 +1,6 @@
 import time
 import traceback
+from urllib.parse import parse_qsl
 from uuid import uuid4
 from fastpulse.context import pulse_request_context, RequestState
 from fastpulse.record import Record
@@ -66,8 +67,23 @@ class FastPulseMiddleware:
                                            path=scope["path"],
                                            response_bytes=state.response_bytes, completed=state.completed,
                                            status=state.status, exception_type=state.exception_type,
-                                           exception_traceback=state.exception_traceback,route_template=route_template,)
+                                           exception_traceback=state.exception_traceback,route_template=route_template,redacted_query= self.query_keys(scope))
                 emitter(connection_record)
             except Exception:
                 logger.exception("Pulse failed to record request")
             pulse_request_context.reset(state_token)
+
+    def query_keys(self, scope):
+        try:
+            query_string = scope.get("query_string", b"")
+            if query_string:
+                query_list = parse_qsl(query_string.decode("utf-8", errors="replace"), keep_blank_values=True)
+                redacted_query = list (dict.fromkeys(key for key, _ in query_list))
+                if not redacted_query:
+                    redacted_query = None
+            else:
+                redacted_query = None
+            return redacted_query
+        except Exception:
+            logger.exception("Pulse failed to record query parameters")
+            return None

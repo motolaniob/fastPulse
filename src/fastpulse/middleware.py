@@ -1,7 +1,10 @@
 import time
 import traceback
+from encodings import utf_8
 from urllib.parse import parse_qsl
 from uuid import uuid4
+from wsgiref import headers
+
 from fastpulse.context import pulse_request_context, RequestState
 from fastpulse.record import Record
 import logging
@@ -42,12 +45,19 @@ class FastPulseMiddleware:
 
         # Send observer
         async def send_observer(message):
+            outgoing = message
             if message["type"] == "http.response.start":
                 state.status = message["status"]
+                try:
+                    header_copy = list(message.get("headers", []))
+                    header_copy.append((b"x-pulse-request-id",state.request_id.encode()))
+                    outgoing = {**message, "headers": header_copy}
+                except Exception:
+                    logger.exception("Pulse failed to send request_id")
             elif message["type"] == "http.response.body":
                 state.response_bytes += len(message.get("body", b""))
                 state.completed = message.get("more_body", False) == False
-            await send(message)
+            await send(outgoing)
 
         try:
             await self.app(scope, receive, send_observer)

@@ -18,3 +18,10 @@ authors = [
 # Package location
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Optional Dependencies eg. tests
+[project.optional-dependencies]
+test = ["pytest", "fastapi"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

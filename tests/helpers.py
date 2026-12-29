@@ -92,8 +92,27 @@ async def ok_app(scope, receive, send):
     await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain"), (b"x-app", b"1")]})
     await send({"type": "http.response.body", "body": b"hello"})
 
+def slow(delay):
+    async def app(scope, receive, send):
+        await asyncio.sleep(delay)
+        await send({"type": "http.response.start", "status": 200,"headers": [(b"content-type", b"text/plain"), (b"x-app", b"1")]})
+        await send({"type": "http.response.body", "body": b"hello"})
+    return app
+
+async def start_only_app(scope, receive, send):
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+
 async def raise_before_app(scope, receive, send):
     raise RuntimeError("boom")
+
+async def raise_after_start_app(scope, receive, send):
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    raise RuntimeError("late boom")
+
+async def raise_mid_body_app(scope, receive, send):
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": b"ab", "more_body": True})
+    raise RuntimeError("mid boom")
 
 async def empty_app(scope, receive, send):
     await send({"type": "http.response.start", "status": 200, "headers": []})
@@ -117,6 +136,22 @@ async def echo_app(scope, receive, send):
         more_body = request.get("more_body", False)
     await send({"type": "http.response.start", "status": 200, "headers": []})
     await send({"type": "http.response.body", "body": buffer, "more_body": False})
+
+
+class AppError(Exception):
+    pass
+
+async def raise_custom_app(scope, receive, send):
+    raise AppError("custom")
+
+async def hang_app(scope, receive, send):
+    event = asyncio.Event()
+    await event.wait()
+
+async def bad_headers_app(scope, receive, send):
+    await send({"type": "http.response.start", "status": 200, "headers": None})
+    await send({"type": "http.response.body", "body": b"x", "more_body": False})
+
 
 def headers_probe(headers, sent):
     async def app(scope, receive, send):

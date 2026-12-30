@@ -1,9 +1,8 @@
 import time
 import traceback
-from encodings import utf_8
 from urllib.parse import parse_qsl
 from uuid import uuid4
-from wsgiref import headers
+
 
 from fastpulse.context import pulse_request_context, RequestState
 from fastpulse.record import Record
@@ -11,7 +10,8 @@ import logging
 
 
 logger = logging.getLogger("fastpulse")
-
+MAX_NUMBER_OF_KEYS = 50
+MAX_KEY_LENGTH = 64
 
 
 # For flushing records to the sink. Temporarily just a print
@@ -88,7 +88,8 @@ class FastPulseMiddleware:
             query_string = scope.get("query_string", b"")
             if query_string:
                 query_list = parse_qsl(query_string.decode("utf-8", errors="replace"), keep_blank_values=True)
-                redacted_query = list (dict.fromkeys(key for key, _ in query_list))
+                redacted_query = list (dict.fromkeys(key[:MAX_KEY_LENGTH] for key, _ in query_list))
+                redacted_query = redacted_query[:MAX_NUMBER_OF_KEYS]
                 if not redacted_query:
                     redacted_query = None
             else:

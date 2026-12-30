@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 import asyncio
-
 from fastpulse.context import pulse_request_context
 from fastpulse.middleware import FastPulseMiddleware
 
@@ -173,4 +172,9 @@ def context_probe(sink, delay = 0):
         await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain"), (b"x-app", b"1")]})
         await send({"type": "http.response.body", "body": b"hello"})
     return reporter_
+
+def asgi_args_probe(sink):
+    async def app(scope, receive, send):
+        sink.append((scope,receive,send))
+    return app
 

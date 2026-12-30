@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 import asyncio
+
+from fastpulse.context import pulse_request_context
 from fastpulse.middleware import FastPulseMiddleware
 
 
@@ -163,4 +165,12 @@ def headers_probe(headers, sent):
 
 def wrap(app):
     return FastPulseMiddleware(app)
+
+def context_probe(sink, delay = 0):
+    async def reporter_(scope, receive, send):
+        await asyncio.sleep(delay)
+        sink.append(pulse_request_context.get().request_id)
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain"), (b"x-app", b"1")]})
+        await send({"type": "http.response.body", "body": b"hello"})
+    return reporter_
 

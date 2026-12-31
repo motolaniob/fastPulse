@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-
+from fastpulse.context import pulse_request_context
 from http_helpers import make_scope, make_send, wrap
 import asyncio
 
@@ -76,5 +76,13 @@ def ws_headers_probe(headers, accept_message):
         start = {"type": "websocket.accept", "headers": headers}
         accept_message.append(start)
         await send(start)
+        await send({"type": "websocket.close", "code": 1000})
+    return app
+
+def ws_context_probe(sink):
+    async def app(scope, receive, send):
+        await receive()
+        sink.append(pulse_request_context.get())
+        await send({"type": "websocket.accept"})
         await send({"type": "websocket.close", "code": 1000})
     return app

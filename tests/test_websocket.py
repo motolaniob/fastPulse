@@ -1,6 +1,7 @@
 import pytest
 from http_helpers import *
 from ws_helpers import *
+from fastpulse.context import pulse_request_context, WebSocketState
 
 def test_normal_client_disconnect_is_recorded_correctly(records):
     result = call_ws(ws_echo_app,events = [{"type": "websocket.receive", "text": "a"},{"type": "websocket.receive", "text": "b"},{"type": "websocket.disconnect", "code": 1000}])
@@ -81,3 +82,20 @@ def test_rejected_handshake_has_no_header(records):
     result = call_ws(ws_reject_app)
     assert result.accept is None
     assert result.messages == [{"type": "websocket.close", "code": 4404}]
+
+def test_websocket_context_is_visible_inside_the_app(records):
+    sink = []
+    call_ws(ws_context_probe(sink))
+    assert len(records) == 1
+    assert len(sink) == 1
+    assert isinstance(sink[0], WebSocketState)
+    assert sink[0].request_id == records[0].request_id
+
+
+def test_websocket_context_is_reset_after_the_call(records):
+    async def scenario():
+        await acall_ws(ws_echo_app)
+        return pulse_request_context.get(None)
+
+    assert asyncio.run(scenario()) is None
+    assert len(records) == 1

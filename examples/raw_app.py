@@ -18,6 +18,24 @@ async def application(scope, receive, send):
     async def response_helper(status, content):
         await logged_send({"type":"http.response.start", "status": status, "headers": [(b"content-type", b"text/plain")]})
         await logged_send({"type": "http.response.body", "body": content.encode("utf-8")})
+    # Helpers for websocket responses
+    async def ws_echo():
+        while True:
+            message = await logged_receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            if message.get("text") is not None:
+                await logged_send({"type": "websocket.send", "text": message["text"]})
+            else:
+                await logged_send({"type": "websocket.send", "bytes": message["bytes"]})
+    async def ws_close():
+        await logged_receive()
+        await logged_send({"type": "websocket.close","code": 1000})
+        return
+    async def ws_boom():
+        await logged_receive()
+        raise RuntimeError("ws-boom")
+    handlers = {"/ws/echo": ws_echo, "/ws/close": ws_close, "/ws/boom": ws_boom}
     # ASGI app - HTTP section
     if scope["type"] == "http":
         method = scope["method"]
@@ -85,5 +103,16 @@ async def application(scope, receive, send):
                     print(counter["count"])
                 await logged_send({"type": "lifespan.shutdown.complete"})
                 return
+    # ASGI APP - Handling Websockets
+    elif scope["type"] == "websocket":
+        await logged_receive()
+        handler = handlers.get(scope["path"])
+        if handler:
+            await logged_send({"type": "websocket.accept"})
+            await handler()
+        else:
+            await logged_send({"type": "websocket.close","code": 4404})
+
+
 
 

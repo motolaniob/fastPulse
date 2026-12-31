@@ -2,7 +2,7 @@ import pytest
 from dataclasses import FrozenInstanceError
 
 from fastpulse.record import Record
-from helpers import *
+from http_helpers import *
 import time
 
 def test_record_contains_expected_fields(records):

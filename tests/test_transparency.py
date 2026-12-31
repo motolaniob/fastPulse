@@ -1,5 +1,5 @@
 import pytest
-from helpers import *
+from http_helpers import *
 
 @pytest.mark.parametrize("app", [ok_app, empty_app, chunked_app, no_headers_app])
 def test_pulse_does_not_alter_asgi_app(app):

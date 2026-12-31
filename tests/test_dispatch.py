@@ -1,6 +1,6 @@
 from fastpulse.record import Record
 from fastpulse.middleware import FastPulseMiddleware
-from helpers import *
+from http_helpers import *
 import asyncio
 
 def forwarding_asgi_args(scope_type):

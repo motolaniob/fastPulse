@@ -1,5 +1,5 @@
 import pytest
-from helpers import *
+from http_helpers import *
 
 def test_pulse_request_id_in_header_matches_record(records):
     result = call(wrap(ok_app))

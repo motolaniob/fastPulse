@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 import pytest
-from helpers import *
+from http_helpers import *
 
 
 app = FastAPI()

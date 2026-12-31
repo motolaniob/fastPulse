@@ -1,5 +1,5 @@
 import pytest
-from helpers import *
+from http_helpers import *
 from fastpulse.middleware import MAX_NUMBER_OF_KEYS, MAX_KEY_LENGTH
 
 @pytest.mark.parametrize(["query_bytes", "expected_redacted_query"],[(b"",None),(b"a=1",["a"]),(b"a=1&b=2",["a","b"]),(b"a=1&a=2",["a"]),(b"flag",["flag"]),])

@@ -1,4 +1,4 @@
-from helpers import call, wrap, ok_app
+from http_helpers import call, wrap, ok_app
 
 def test_ok_app(records):
     result = call(wrap(ok_app))

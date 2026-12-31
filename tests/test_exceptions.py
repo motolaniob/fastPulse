@@ -1,6 +1,6 @@
 import pytest
 import asyncio
-from helpers import *
+from http_helpers import *
 
 def test_pulse_records_error_before_http_start_and_user_still_sees_exception(records):
     result = call(wrap(raise_before_app))

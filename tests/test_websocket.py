@@ -1,5 +1,3 @@
-import pytest
-from http_helpers import *
 from ws_helpers import *
 from fastpulse.context import pulse_request_context, WebSocketState
 

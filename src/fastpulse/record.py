@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
+
 
 @dataclass(frozen=True)
 class Record:
@@ -34,3 +35,13 @@ class WebSocketRecord:
     closed_by: str | None = None
     exception_type: str | None = None
     exception_traceback: str | None = None
+
+def record_to_dict(record):
+    if isinstance(record, Record):
+        record_type = "http"
+    elif isinstance(record, WebSocketRecord):
+        record_type = "websocket"
+    else:
+        raise TypeError("Expected a Record or WebSocketRecord, got {}".format(type(record)))
+    return {"record_type": record_type,**asdict(record)}
+
